@@ -1,0 +1,67 @@
+# C++ / CMake build outputs (includes build/vendor/unitree_sdk2)
+build/
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+CTestTestfile.cmake
+compile_commands.json
+g1_bridge
+*.o
+*.obj
+*.a
+*.so
+*.so.*
+*.dylib
+*.dll
+*.exe
+
+# Python bytecode, tool caches and package outputs
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+.tox/
+.nox/
+dist/
+*.egg-info/
+.eggs/
+
+# Local Python environments
+.venv/
+venv/
+env/
+.conda/
+
+# Generated reports and runtime logs
+/reports/
+/logs/
+*.log
+
+# Local environment, credentials and assistant settings
+.env
+.env.*
+!.env.example
+!.env.template
+/.aws/
+/.agents/
+/.codex/
+
+# Editor and operating system files
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+._*
+Thumbs.db
+Desktop.ini
+
+Supermimic_deploy_self/

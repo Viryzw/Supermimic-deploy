@@ -1,0 +1,3 @@
+-r requirements.txt
+# ONNX fixture tests; export.py additionally uses the existing training environment.
+onnx>=1.16
