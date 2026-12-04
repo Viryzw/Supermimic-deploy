@@ -170,7 +170,6 @@ class DeploymentTests(unittest.TestCase):
     policy = self.load()
     for field, value in [
       ("age", 0.11),
-      ("buttons", 1 << 9),
       ("buttons", 1 << 3),
       ("stop_reason", 7),
       ("count", 0),

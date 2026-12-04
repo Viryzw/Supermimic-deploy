@@ -37,7 +37,7 @@ def fixture(domain, synchronous=False, odom=False):
     CppTransport("lo", domain, odom_topic=topic, synchronous=synchronous) as native,
   ):
     stopped = threading.Event()
-    remote = [0, False]
+    remote = [0, False, np.zeros(29), np.array([1., 0, 0, 0])]
     errors = []
 
     def feed():
@@ -48,9 +48,9 @@ def fixture(domain, synchronous=False, odom=False):
           tick += 1
           peer.publish_state(
             tick,
+            remote[2],
             np.zeros(29),
-            np.zeros(29),
-            [1, 0, 0, 0],
+            remote[3],
             np.zeros(3),
             buttons=remote[0],
           )
@@ -189,10 +189,10 @@ class NativeTransportTests(unittest.TestCase):
       np.testing.assert_array_equal(enabled[29:], 0)
       self.assertEqual(native.snapshot().stop_reason, 0)
 
-  def test_brief_B_is_latched_in_native_callback(self):
+  def test_brief_select_is_latched_in_native_callback(self):
     with fixture(83) as (peer, native, remote, _):
       native.send(np.zeros(29), np.ones(29), np.ones(29))
-      remote[0] = 1 << 9
+      remote[0] = 1 << 3
       until(lambda: native.snapshot().stop_reason == 1)
       remote[0] = 0
       until(lambda: native.snapshot().buttons == 0)
@@ -201,6 +201,73 @@ class NativeTransportTests(unittest.TestCase):
       np.testing.assert_array_equal(peer.observed_command()[4][1], 0)
       with self.assertRaises(RuntimeError):
         native.send(np.zeros(29), np.ones(29), np.ones(29))
+
+  def test_B_is_a_skill_button_and_does_not_latch_native_stop(self):
+    with fixture(93, synchronous=True) as (_, native, remote, _):
+      remote[0] = 1 << 9
+      until(lambda: native.snapshot().buttons == 1 << 9)
+      native.send(np.zeros(29), np.ones(29), np.ones(29))
+      self.assertEqual(native.snapshot().stop_reason, 0)
+
+  def test_real_balance_and_motion_models_return_to_standing_over_DDS(self):
+    from balance import BalancePolicy
+    from deploy_g1 import A, B, START, Controller
+    from deployment import Deployment, State
+    from policy import MotionPolicy
+
+    policy = MotionPolicy(DEPLOY_DIR / "assets/policy.onnx", DEPLOY_DIR / "assets/walk1_subject1.npz")
+    standing = BalancePolicy(DEPLOY_DIR / "assets/standing.onnx", "standing")
+    cooldown = BalancePolicy(DEPLOY_DIR / "assets/cooldown.onnx", "cooldown")
+    # Validate a full motion-controller cycle using a short reference window.
+    policy.num_frames = 2
+    with fixture(94, synchronous=True) as (peer, native, remote, _):
+      deploy = Deployment(Controller(policy, native), standing, cooldown)
+
+      def tick(now, button=None):
+        remote[0] = 0 if button is None else 1 << button
+        until(lambda: native.snapshot().buttons == remote[0])
+        deploy.tick(now)
+
+      tick(0, START)
+      tick(3)
+      self.assertEqual(deploy.state, State.FIXEDPOSE)
+      remote[2] = standing.default_q.copy()
+      until(lambda: np.array_equal(native.snapshot().q, remote[2]))
+      tick(3.1, A)
+      tick(6.11)
+      self.assertEqual(deploy.state, State.LOCO_READY)
+      remote[2] = deploy.controller.start_q.copy() + .3
+      until(lambda: np.array_equal(native.snapshot().q, remote[2]))
+      tick(6.13, B)
+      self.assertEqual(deploy.state, State.LOCO_READY)
+      self.assertIn("rejected", deploy.reason)
+      self.assertEqual(deploy.motion_ticks, 0)
+      tick(6.15)
+      remote[2] = deploy.controller.start_q.copy()
+      remote[3] = policy.motion_quat[0].copy()
+      until(lambda: np.array_equal(native.snapshot().q, remote[2]) and
+            np.array_equal(native.snapshot().quat, remote[3]))
+      tick(6.17, B)
+      self.assertEqual(deploy.state, State.MIMIC)
+      self.assertEqual(deploy.motion_ticks, 1)  # Frame zero on the B tick.
+      tick(6.19)
+      tick(6.21)
+      self.assertEqual(deploy.state, State.COOLDOWN)
+      tick(7.22)
+      tick(7.73)
+      self.assertEqual(deploy.state, State.LOCOMODE)
+      tick(8, A)
+      tick(11.01)
+      self.assertEqual(deploy.state, State.LOCO_READY)
+      tick(11.03, B)
+      tick(11.05, A)
+      self.assertEqual(deploy.state, State.COOLDOWN)
+      tick(12.06)
+      tick(12.57)
+      self.assertEqual(deploy.state, State.LOCOMODE)
+      until(lambda: np.array_equal(peer.observed_command()[4][1, :29], standing.kp))
+      self.assertEqual(native.snapshot().stop_reason, 0)
+      np.testing.assert_array_equal(peer.observed_command()[4][2, :29], standing.kd)
 
   def test_python_command_watchdog_without_python_damping(self):
     with fixture(84) as (peer, native, _, _):

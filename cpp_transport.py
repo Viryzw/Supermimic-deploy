@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 
 STOP_REASONS = {
-  1: "emergency stop (B)",
+  1: "emergency stop (select)",
   2: "no fresh valid LowState for 0.1 s",
   3: "no Python command for 0.1 s",
   4: "damping requested",
@@ -107,8 +107,10 @@ class CppTransport:
       child.close()
     try:
       version = struct.unpack("<I", self._receive())[0]
-      if version != 2:
-        raise RuntimeError(f"Unsupported native protocol version {version}")
+      if version != 3:
+        raise RuntimeError(
+          f"Unsupported native protocol version {version}; rebuild with bash setup_cpp.sh"
+        )
     except BaseException:
       self.close()
       raise

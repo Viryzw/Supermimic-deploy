@@ -1,7 +1,7 @@
 // G1 SDK2 DDS bridge, adapted from Deploy/cpp/g1_bridge.cpp.
 // The wire order is Unitree's 29-motor PR order. The policy maps joints by name.
 // CRC algorithm follows Unitree's BSD-3-Clause G1 low-level example;
-// see LICENSES/unitree_sdk2.txt. IPC is local SOCK_SEQPACKET, protocol v2.
+// see LICENSES/unitree_sdk2.txt. IPC is local SOCK_SEQPACKET, protocol v3.
 #include <unitree/idl/go2/SportModeState_.hpp>
 #include <unitree/idl/hg/LowCmd_.hpp>
 #include <unitree/idl/hg/LowState_.hpp>
@@ -233,7 +233,8 @@ class Bridge {
     if (crc(msg) != msg.crc()) { ++state_.bad_crc; return; }
     state_.buttons = uint32_t(msg.wireless_remote()[2]) |
                      (uint32_t(msg.wireless_remote()[3]) << 8);
-    if (state_.buttons & (1u << 9)) latch(1);
+    // B requests a skill in Python; select remains a native/GIL-independent stop.
+    if (state_.buttons & (1u << 3)) latch(1);
     if (msg.mode_pr() != 0) { latch(9); return; }
     if (!valid_sensors(msg)) {
       if (active_) latch(6);
@@ -297,7 +298,7 @@ class Bridge {
     if (!reason_) {
       reason_ = reason;
       std::cerr << "[C++ SDK] stop latched (" << reason
-                << "): 1=B, 2=state timeout, 3=policy timeout, 4=damping, 5=DDS write,"
+                << "): 1=select, 2=state timeout, 3=policy timeout, 4=damping, 5=DDS write,"
                    " 6=invalid sensor data, 7=machine mode changed, 8=odometry invalid/stale, 9=not PR\n";
     }
   }
@@ -389,7 +390,7 @@ int main(int argc, char** argv) {
     std::signal(SIGINT, on_signal); std::signal(SIGTERM, on_signal);
     std::signal(SIGPIPE, SIG_IGN);
     Bridge bridge(domain, iface, peer, sync, odom_topic, odom_publisher);
-    uint32_t version = 2;
+    uint32_t version = 3;
     reply(fd, &version, sizeof(version));
     bool done = false;
     while (!done && !interrupted) {
